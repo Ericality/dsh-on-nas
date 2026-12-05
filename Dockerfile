@@ -16,7 +16,9 @@
 #   - dsh web        127.0.0.1:3081  (仅回环)
 #   - auth-proxy     0.0.0.0:3080    (对外, 登录页 + 转发)
 #
-# 用法: docker build -t dsh-nas:0.2.2-rc.5 .
+# 用法: docker build -t dsh-nas:<dsh版本>-node24 .
+#   生产必须与现役 dsh 版本一致: --build-arg DSH_VERSION=0.2.2-rc.1
+#   (ARG 默认值 0.2.2-rc.5 只用于追新构建; 不传会把 dsh 本体一并升级)
 # ============================================================
 
 # 基础镜像: node:24 LTS (Krypton)。dsh 0.2.2 起 engines.node >= 24.9.0, node:22 不再受支持。
@@ -46,6 +48,13 @@ RUN echo '#!/bin/sh\nexit 0' > /usr/sbin/policy-rc.d \
 # 从 npm 官方源安装 dsh (DSH_VERSION 决定版本, 不会锁死旧 rc)
 RUN npm install --global --no-audit --no-fund --registry="${NPM_REGISTRY}" "@deepseek-ai/dsh@${DSH_VERSION}" \
     && dsh --help >/dev/null
+
+# 预装 pnpm: 官方 bundle 形态的 profile 由 pnpm 管理, 旧镜像只有 npm 无 pnpm/corepack
+# (生产迁移计划 d.1 二选一之"重建镜像时装"). 版本跟随基线环境 npm i -g pnpm@10 口径;
+# 迁移窗口内临时装会引入网络与权限不确定性, 故固化进镜像。
+ARG PNPM_VERSION=10
+RUN npm install --global --no-audit --no-fund --registry="${NPM_REGISTRY}" "pnpm@${PNPM_VERSION}" \
+    && pnpm --version
 
 COPY entrypoint.sh /usr/local/bin/dsh-entrypoint
 COPY auth-proxy.js /usr/local/lib/dsh-auth-proxy.js
